@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>T-800 Termination Simulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Terminator Background Image */
+        body {
+            background-image: url('terminator.jpg'); /* terminator.jpg */
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed; /* Keeps the image stationary */
+            background-color: #000; /* Fallback color */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 1rem;
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* Custom styles for the pin drop zones */
+        .pin-slot {
+            width: 55px;
+            height: 100px;
+            background-color: #374151; /* Dark gray for empty slot */
+            border-radius: 4px;
+            box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.5);
+            position: relative;
+            transition: all 0.15s ease-in-out;
+        }
+
+        /* Custom styles for the draggable wires */
+        .wire-draggable {
+            width: 50px;
+            height: 100px;
+            border-radius: 8px;
+            cursor: grab;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+            transition: transform 0.1s ease-in-out, box-shadow 0.1s ease-in-out;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            color: #1f2937; /* Dark text for contrast */
+            text-shadow: 1px 1px 1px rgba(255, 255, 255, 0.5);
+            position: relative;
+            border: 2px solid rgba(0, 0, 0, 0.4);
+        }
+
+        .wire-draggable:active {
+            cursor: grabbing;
+            transform: scale(1.05);
+            box-shadow: 0 6px 15px rgba(239, 68, 68, 0.5); /* Red shadow for active drag */
+        }
+
+        .wire-container {
+            min-height: 120px;
+        }
+
+        .pin-number {
+            position: absolute;
+            bottom: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 0.75rem;
+            color: #fca5a5; /* Light red/pink for pin numbers */
+        }
+
+        /* T-800 themed buttons */
+        .t800-button {
+            transition: all 0.2s;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-family: 'Inter', monospace;
+        }
+
+        .t800-submit {
+            background-color: #dc2626; /* Red 600 */
+            box-shadow: 0 0 15px #f87171;
+        }
+        .t800-submit:hover {
+            background-color: #b91c1c; /* Red 700 */
+            transform: scale(1.05);
+        }
+
+        .t800-reset {
+            background-color: #4b5563; /* Gray 600 */
+            box-shadow: 0 0 8px #9ca3af;
+        }
+        .t800-reset:hover {
+            background-color: #374151; /* Gray 700 */
+            transform: scale(1.05);
+        }
+
+        .t800-success {
+             background-color: #16a34a; /* Green 600 */
+        }
+        .t800-success:hover {
+             background-color: #15803d; /* Green 700 */
+             transform: scale(1.05);
+        }
+        
+        /* Easter Egg Positioning - Cookiedown */
+        #easter-egg {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            cursor: pointer;
+            z-index: 100;
+            width: 70px;
+            height: 70px;
+            opacity: 0.4;
+            transition: opacity 0.3s;
+        }
+        #easter-egg:hover {
+            opacity: 1;
+        }
+        
+        /* NEW: Neural Net Eye Easter Egg Positioning */
+        #eye-easter-egg {
+            position: fixed;
+            /* Positioning over the eye on the right side, about 1/3 down */
+            top: 40vh; 
+            right: 10vw; 
+            width: 50px;
+            height: 50px;
+            z-index: 100; /* Ensure it's above the game content */
+            cursor: crosshair; /* Thematic cursor */
+            /* Remove background/border once placed correctly */
+        }
+    </style>
+    <script>
+        // --- Media URLs for Terminator Theme Sounds and Easter Egg ---
+        const SOUND_NOH_PROBLEMO = "noproblemo.mp3"; // noproblemo.mp3
+        const SOUND_ILL_BE_BACK = "illbeback.mp3";  // illbeback.mp3
+        const SOUND_TERMINATED = "terminated.mp3";    // terminated.mp3
+        const SOUND_COOKIEDOWN = "cookiedown.mp3";  // cookiedown.mp3
+        const IMAGE_COOKIEDOWN = "cookiedown.gif"; // cookiedown.gif
+        const SOUND_NEURALNET = "neuralnet.mp3"; // neuralnet.mp3
+
+        // --- Sound Functions using MP3s ---
+        const playSound = (url) => {
+            try {
+                const audio = new Audio(url);
+                audio.volume = 0.8; 
+                audio.play().catch(e => console.error("Audio playback failed:", e));
+            } catch (e) {
+                console.error("Error creating audio object:", e);
+            }
+        };
+
+        const playSubmitSound = () => playSound(SOUND_NOH_PROBLEMO);
+        const playResetSound = () => playSound(SOUND_ILL_BE_BACK);
+        const playBonusSuccessSound = () => playSound(SOUND_TERMINATED);
+        const playCookieSound = () => playSound(SOUND_COOKIEDOWN);
+        const playNeuralNetSound = () => playSound(SOUND_NEURALNET); // <<< NEW FUNCTION >>>
+
+        // --- Game Data (UNCHANGED) ---
+        const WIRING_CODES = {
+            'b.png': { color: '#0000FF', text: 'B', name: 'b' },
+            'br.png': { color: '#964B00', text: 'BR', name: 'br' },
+            'brw.png': { color: '#D2B48C', text: 'BR/W', name: 'brw' },
+            'bw.png': { color: '#ADD8E6', text: 'B/W', name: 'bw' },
+            'gr.png': { color: '#008000', text: 'GR', name: 'gr' },
+            'grw.png': { color: '#90EE90', text: 'GR/W', name: 'grw' },
+            'o.png': { color: '#FFA500', text: 'O', name: 'o' },
+            'ow.png': { color: '#FFDAB9', text: 'O/W', name: 'ow' },
+        };
+
+        const WIRING_STANDARDS = {
+            'T568A': ['grw', 'gr', 'ow', 'b', 'bw', 'o', 'brw', 'br'],
+            'T568B': ['ow', 'o', 'grw', 'b', 'bw', 'gr', 'brw', 'br']
+        };
+
+        const BONUS_QUESTIONS = [
+            { question: "What networking tool is used to test the continuity and connectivity of all wire pairs in a newly terminated cable?", answer: "Cable Tester" },
+            { question: "Sarah needs to push termination wires into a 110 block on the back of a patch panel using a ________ tool", answer: "Punch Down" },
+            { question: "What is the name of the tool used to crimp an RJ-45 connector onto the end of an Ethernet cable?", answer: "Crimper" },
+            { question: "John has been given the task of terminating the end of an ethernet cable.  What tool will he use to remove the outer PVC jacket?", answer: "Cable Stripper" },
+            { question: "Arnold is tasked with choosing the right connector to terminate the ends of his ethernet cable.  What should he use?", answer: "RJ-45" }
+        ];
+
+        // --- Game State (UNCHANGED) ---
+        let startTime = null;
+        let timerInterval = null;
+        let currentStandard = 'T568A';
+        let currentBonusQuestion = null;
+
+        // --- Utility Functions (UNCHANGED) ---
+
+        const shuffleArray = (array) => {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        };
+
+        const padTime = (num) => num.toString().padStart(2, '0');
+
+        const updateTimer = () => {
+            const elapsed = Date.now() - startTime;
+            const seconds = Math.floor(elapsed / 1000);
+            const minutes = Math.floor(seconds / 60);
+            const displayTime = `${padTime(minutes)}:${padTime(seconds % 60)}`;
+            document.getElementById('timer-display').textContent = displayTime;
+        };
+
+        // --- Drag/Drop Handlers (UNCHANGED) ---
+
+        const handleDragStart = (e) => {
+            e.dataTransfer.setData('text/plain', e.target.id);
+            e.target.classList.add('opacity-50');
+            
+            const parentSlot = e.target.parentElement;
+            if (parentSlot && parentSlot.classList.contains('pin-slot')) {
+                parentSlot.dataset.wire = '';
+                // Updated classes for theme: removed specific background classes on drag
+            }
+        };
+        
+        const handleReturnToPool = (e) => {
+            e.preventDefault();
+            const wireId = e.dataTransfer.getData('text/plain');
+            const wireElement = document.getElementById(wireId);
+            if (!wireElement) return;
+
+            const oldParent = wireElement.parentElement;
+
+            if (oldParent) {
+                oldParent.removeChild(wireElement);
+                
+                if (oldParent.classList.contains('pin-slot')) {
+                    oldParent.innerHTML = `<span class="pin-number">${oldParent.dataset.pin}</span>`;
+                    oldParent.classList.remove('bg-red-700', 'bg-green-700');
+                }
+            }
+            
+            wireElement.style.position = 'relative';
+            wireElement.style.top = '';
+            wireElement.style.left = '';
+            wireElement.classList.remove('opacity-50');
+            
+            document.getElementById('draggable-wires').appendChild(wireElement);
+        };
+
+        const handleDrop = (e) => {
+            e.preventDefault();
+            const slot = e.currentTarget;
+
+            if (!slot.classList.contains('pin-slot')) return;
+
+            const wireId = e.dataTransfer.getData('text/plain');
+            const wireElement = document.getElementById(wireId);
+            if (!wireElement) return;
+
+            const oldParent = wireElement.parentElement;
+
+            // 1. Handle existing wire in slot (Return it to the pool)
+            if (slot.dataset.wire) {
+                const oldWireId = slot.dataset.wire;
+                const oldWireElement = document.getElementById(oldWireId);
+                if (oldWireElement) {
+                    oldWireElement.style.position = 'relative';
+                    oldWireElement.style.top = '';
+                    oldWireElement.style.left = '';
+                    document.getElementById('draggable-wires').appendChild(oldWireElement);
+                    oldWireElement.classList.remove('opacity-50');
+                }
+                slot.dataset.wire = '';
+                slot.innerHTML = `<span class="pin-number">${slot.dataset.pin}</span>`;
+            }
+
+            // 2. Remove the incoming wire from its previous parent
+            if (oldParent) {
+                oldParent.removeChild(wireElement);
+                 if (oldParent.classList.contains('pin-slot')) {
+                    oldParent.innerHTML = `<span class="pin-number">${oldParent.dataset.pin}</span>`;
+                    oldParent.classList.remove('bg-red-700', 'bg-green-700');
+                }
+            }
+
+            // 3. Drop the new wire into the slot
+            slot.dataset.wire = wireId;
+            wireElement.classList.remove('opacity-50');
+
+            wireElement.style.position = 'absolute';
+            wireElement.style.top = '0';
+            wireElement.style.left = '0';
+            
+            slot.appendChild(wireElement);
+            
+            const pinNumber = document.createElement('span');
+            pinNumber.className = 'pin-number';
+            pinNumber.textContent = slot.dataset.pin;
+            slot.appendChild(pinNumber);
+        };
+        
+        // --- Game Logic (Sound injection added) ---
+
+        const initializePins = (standardName) => {
+            const connector = document.getElementById('connector-pins');
+            connector.innerHTML = '';
+            for (let i = 1; i <= 8; i++) {
+                const pinSlot = document.createElement('div');
+                // Updated Tailwind classes for the theme
+                pinSlot.className = 'pin-slot p-1 flex items-center justify-center border-2 border-gray-500'; 
+                pinSlot.dataset.pin = i;
+                pinSlot.dataset.wire = ''; 
+
+                const pinNumber = document.createElement('span');
+                pinNumber.className = 'pin-number';
+                pinNumber.textContent = i;
+                pinSlot.appendChild(pinNumber);
+
+                pinSlot.addEventListener('dragover', (e) => e.preventDefault());
+                pinSlot.addEventListener('drop', handleDrop);
+
+                connector.appendChild(pinSlot);
+            }
+            document.getElementById('current-standard-display').textContent = standardName;
+        };
+
+        const initializeWires = () => {
+            const wireContainer = document.getElementById('draggable-wires');
+            wireContainer.innerHTML = '';
+            const wireNames = Object.keys(WIRING_CODES);
+            shuffleArray(wireNames);
+
+            wireContainer.addEventListener('dragover', (e) => e.preventDefault());
+            wireContainer.addEventListener('drop', handleReturnToPool);
+
+            wireNames.forEach(key => {
+                const wireData = WIRING_CODES[key];
+                const wireDiv = document.createElement('div');
+                wireDiv.className = 'wire-draggable transition duration-150 ease-in-out';
+                wireDiv.draggable = true;
+                wireDiv.id = key.split('.')[0]; 
+                wireDiv.style.backgroundColor = wireData.color;
+                wireDiv.textContent = wireData.text;
+                wireDiv.dataset.wireName = wireData.name;
+
+                wireDiv.addEventListener('dragstart', handleDragStart);
+
+                wireContainer.appendChild(wireDiv);
+            });
+        };
+
+        const startGame = () => {
+            if (timerInterval) clearInterval(timerInterval);
+            startTime = Date.now();
+            timerInterval = setInterval(updateTimer, 1000);
+
+            // Reset state
+            currentStandard = 'T568A';
+
+            // Setup UI
+            initializeWires();
+            initializePins(currentStandard);
+
+            // Hide results and show main game area
+            document.getElementById('game-area').classList.remove('hidden');
+            document.getElementById('result-modal').classList.add('hidden');
+            document.getElementById('game-message').textContent = 'INITIATING T568A PROTOCOL. TERMINATE THE CABLE.';
+            document.getElementById('game-message').classList.remove('text-green-500', 'text-red-500');
+            document.getElementById('game-message').classList.add('text-yellow-400');
+            document.getElementById('submit-button').disabled = false;
+            document.getElementById('reset-button').classList.add('hidden');
+        };
+
+        const resetCurrentStandard = () => {
+            playResetSound(); // Ill be back sound
+
+            const wirePool = document.getElementById('draggable-wires');
+            const placedWires = document.querySelectorAll('#connector-pins .wire-draggable');
+            
+            placedWires.forEach(wireElement => {
+                const slot = wireElement.parentElement;
+                
+                wireElement.style.position = 'relative';
+                wireElement.style.top = '';
+                wireElement.style.left = '';
+                wireElement.draggable = true;
+                wirePool.appendChild(wireElement);
+
+                if (slot && slot.classList.contains('pin-slot')) {
+                    slot.dataset.wire = '';
+                    slot.innerHTML = `<span class="pin-number">${slot.dataset.pin}</span>`;
+                    slot.classList.remove('bg-red-700', 'bg-green-700');
+                }
+            });
+
+            initializePins(currentStandard);
+
+            const messageElement = document.getElementById('game-message');
+            messageElement.textContent = `SYSTEM RECALIBRATED. ${currentStandard} PROTOCOL ACTIVE.`;
+            messageElement.classList.remove('text-red-500', 'text-green-500');
+            messageElement.classList.add('text-yellow-400');
+            document.getElementById('submit-button').disabled = false;
+            document.getElementById('reset-button').classList.add('hidden');
+        };
+
+        const checkWiring = () => {
+            const correctWiring = WIRING_STANDARDS[currentStandard];
+            const pinSlots = document.querySelectorAll('.pin-slot');
+            let isCorrect = true;
+            let allSlotsFilled = true;
+
+            pinSlots.forEach((slot, index) => {
+                const wireName = slot.dataset.wire; 
+
+                if (!wireName) {
+                    allSlotsFilled = false;
+                    isCorrect = false;
+                    return;
+                }
+                
+                if (wireName !== correctWiring[index]) {
+                    isCorrect = false;
+                }
+            });
+
+            return { isCorrect, allSlotsFilled };
+        };
+
+        const submitWiring = () => {
+            playSubmitSound(); // No problemo sound
+
+            const result = checkWiring();
+            const messageElement = document.getElementById('game-message');
+            const pinSlots = document.querySelectorAll('.pin-slot');
+            
+            pinSlots.forEach(p => p.classList.remove('bg-red-700', 'bg-green-700'));
+            document.getElementById('reset-button').classList.add('hidden');
+
+            if (!result.allSlotsFilled) {
+                messageElement.textContent = 'ERROR 404: WIRE MISSING. COMPLETE THE CIRCUIT.';
+                messageElement.classList.remove('text-green-500', 'text-yellow-400');
+                messageElement.classList.add('text-red-500');
+                document.getElementById('reset-button').classList.remove('hidden');
+                return;
+            }
+
+            if (result.isCorrect) {
+                messageElement.textContent = `${currentStandard} TERMINATION SUCCESSFUL. EXCELLENT.`;
+                messageElement.classList.remove('text-red-500', 'text-yellow-400');
+                messageElement.classList.add('text-green-500');
+                pinSlots.forEach(p => p.classList.add('bg-green-700'));
+                
+                document.getElementById('submit-button').disabled = true;
+
+                if (currentStandard === 'T568A') {
+                    currentStandard = 'T568B';
+                    setTimeout(() => {
+                        initializeWires(); 
+                        initializePins(currentStandard); 
+                        document.getElementById('game-message').textContent = 'T568B PROTOCOL INITIATED. COMPLETE THE CABLE.';
+                        document.getElementById('game-message').classList.remove('text-green-500');
+                        document.getElementById('game-message').classList.add('text-yellow-400');
+                        document.getElementById('submit-button').disabled = false;
+                    }, 1500);
+
+                } else if (currentStandard === 'T568B') {
+                    gameCompleted();
+                }
+
+            } else {
+                messageElement.textContent = 'TERMINATION FAILED. CHECK WIRING AND TRY AGAIN.';
+                messageElement.classList.remove('text-green-500', 'text-yellow-400');
+                messageElement.classList.add('text-red-500');
+                
+                document.getElementById('reset-button').classList.remove('hidden'); 
+                
+                const requiredWiring = WIRING_STANDARDS[currentStandard];
+                pinSlots.forEach((slot, index) => {
+                    if (slot.dataset.wire && slot.dataset.wire !== requiredWiring[index]) {
+                        slot.classList.add('bg-red-700');
+                    }
+                });
+            }
+        };
+
+        const gameCompleted = () => {
+            if (timerInterval) clearInterval(timerInterval);
+            const finalTime = document.getElementById('timer-display').textContent;
+            
+            document.getElementById('final-time-display').textContent = finalTime;
+            document.getElementById('game-area').classList.add('hidden');
+            
+            showBonusQuestion();
+            document.getElementById('result-modal').classList.remove('hidden');
+        };
+
+        const showBonusQuestion = () => {
+            shuffleArray(BONUS_QUESTIONS);
+            currentBonusQuestion = BONUS_QUESTIONS[0];
+            document.getElementById('bonus-question-text').textContent = currentBonusQuestion.question;
+            document.getElementById('bonus-answer-input').value = '';
+            document.getElementById('bonus-feedback').textContent = '';
+            document.getElementById('check-bonus-button').disabled = false;
+        };
+
+        const checkBonusAnswer = () => {
+            const userAnswer = document.getElementById('bonus-answer-input').value.trim();
+            const feedbackElement = document.getElementById('bonus-feedback');
+            const checkButton = document.getElementById('check-bonus-button');
+
+            if (!userAnswer) {
+                feedbackElement.textContent = 'INPUT REQUIRED.';
+                feedbackElement.className = 'text-red-500 mt-2 font-semibold';
+                return;
+            }
+
+            const isCorrect = currentBonusQuestion.answer.toLowerCase().includes(userAnswer.toLowerCase());
+
+            if (isCorrect) {
+                playBonusSuccessSound(); // Terminated sound
+                feedbackElement.textContent = `CORRECT. THE TOOL IS: ${currentBonusQuestion.answer}. MISSION COMPLETE.`;
+                feedbackElement.className = 'text-green-500 mt-2 font-bold';
+                checkButton.disabled = true;
+                checkButton.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+                checkButton.classList.add('t800-success'); // Green success style
+            } else {
+                feedbackElement.textContent = `INCORRECT. THE CORRECT TOOL IS: ${currentBonusQuestion.answer}.`;
+                feedbackElement.className = 'text-red-500 mt-2 font-bold';
+            }
+        };
+
+        // --- Initialization ---
+        window.onload = startGame;
+    </script>
+</head>
+<body>
+
+    <!-- Game Container -->
+    <div id="game-area" class="w-full max-w-4xl bg-gray-800 bg-opacity-95 rounded-xl shadow-2xl p-6 md:p-10 transition-all duration-300 border-4 border-red-600">
+        <h1 class="text-3xl md:text-4xl font-extrabold text-red-500 text-center mb-2 uppercase tracking-wider">
+            T-800 TERMINATION SIMULATOR
+        </h1>
+        <p class="text-center text-gray-400 mb-6 font-mono">SYSTEM ONLINE. FOLLOW THE PROTOCOL.</p>
+
+        <!-- Status and Timer -->
+        <div class="flex flex-col md:flex-row justify-between items-center mb-6 p-4 bg-gray-700 rounded-lg border-b-4 border-red-600 shadow-inner">
+            <div class="text-lg font-semibold text-gray-300 font-mono">
+                PROTOCOL: <span id="current-standard-display" class="text-red-400 font-bold text-2xl">T568A</span>
+            </div>
+            <div class="text-xl font-bold text-gray-300 mt-2 md:mt-0 font-mono">
+                TIME: <span id="timer-display" class="text-yellow-400 text-3xl">00:00</span>
+            </div>
+        </div>
+
+        <!-- Wire Container (Draggable Wires) -->
+        <div class="wire-container p-4 mb-8 bg-gray-700 rounded-lg shadow-xl border-2 border-red-700">
+            <h3 class="text-lg font-semibold text-red-400 mb-3 font-mono">WIRE ASSETS (DRAG TO INTERFACE)</h3>
+            <div id="draggable-wires" class="flex flex-wrap gap-4 justify-center">
+                <!-- Wires are injected here by initializeWires() -->
+            </div>
+        </div>
+
+        <!-- Connector Pins (Drop Targets) -->
+        <div class="p-6 bg-gray-600 rounded-xl border-4 border-red-500 shadow-2xl">
+            <h3 class="text-lg font-semibold text-red-400 mb-4 text-center font-mono">RJ-45 INTERFACE PINS (1-8)</h3>
+            
+            <div id="connector-pins" class="flex justify-center space-x-4">
+                <!-- Pin Slots are injected here by initializePins() -->
+            </div>
+        </div>
+        
+        <!-- Game Message -->
+        <p id="game-message" class="text-center text-lg font-bold mt-6 h-6 transition-colors duration-300 font-mono text-yellow-400">
+            INITIATING T568A PROTOCOL. TERMINATE THE CABLE.
+        </p>
+        
+        <!-- Controls -->
+        <div class="flex justify-center mt-8 space-x-4">
+            <button id="submit-button" onclick="submitWiring()"
+                class="t800-button t800-submit px-8 py-3 text-white font-bold rounded-full shadow-lg disabled:opacity-50">
+                SUBMIT WIRING
+            </button>
+            <button id="reset-button" onclick="resetCurrentStandard()"
+                class="hidden t800-button t800-reset px-8 py-3 text-white font-bold rounded-full shadow-lg">
+                RESET WIRES
+            </button>
+        </div>
+    </div>
+
+    <!-- Result/Bonus Question Modal -->
+    <div id="result-modal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-95 flex items-center justify-center p-4 z-50 transition-opacity duration-300">
+        <div class="bg-gray-800 rounded-xl shadow-2xl p-8 max-w-md w-full text-center border-4 border-green-500">
+            <h2 class="text-3xl font-bold text-green-500 mb-4 uppercase tracking-wide">MISSION CRITICAL: SUCCESS</h2>
+            <p class="text-xl text-gray-300 mb-6 font-mono">
+                TIME LOGGED: <span id="final-time-display" class="font-extrabold text-yellow-400">00:00</span>
+            </p>
+            
+            <hr class="my-4 border-gray-600">
+
+            <h3 class="text-2xl font-semibold text-red-400 mb-4 uppercase tracking-wider">SKYNET ASSESSMENT</h3>
+            <p id="bonus-question-text" class="text-lg text-gray-300 mb-6 font-mono">
+                <!-- Question injected here -->
+            </p>
+
+            <input type="text" id="bonus-answer-input" placeholder="ACCESS CODE (TOOL NAME)"
+                   class="w-full px-4 py-3 bg-gray-700 border-2 border-red-600 text-white rounded-lg focus:ring-red-500 focus:border-red-500 mb-4 font-mono">
+            
+            <button id="check-bonus-button" onclick="checkBonusAnswer()"
+                class="w-full px-4 py-3 bg-blue-600 text-white font-bold rounded-lg shadow hover:bg-blue-700 transition duration-150">
+                VERIFY ANSWER
+            </button>
+            
+            <p id="bonus-feedback" class="mt-2 h-6 font-mono text-lg"></p>
+
+            <button onclick="startGame()"
+                class="mt-6 t800-button t800-reset px-4 py-2 text-white font-bold rounded-lg shadow">
+                START NEW SIMULATION
+            </button>
+        </div>
+    </div>
+    
+    <!-- NEW: Eye Easter Egg (Invisible clickable area) -->
+    <div id="eye-easter-egg" onclick="playNeuralNetSound()"></div>
+    
+    <!-- Original Cookie Easter Egg: Hidden GIF -->
+    <img id="easter-egg" src="cookiedown.gif" onclick="playCookieSound()" alt="Hidden Easter Egg">
+
+</body>
+</html>
